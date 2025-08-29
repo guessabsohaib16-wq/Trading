@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+<meta charset="UTF-8">
+<title>Signal Panel for All Coins</title>
+<script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+<style>
+  body { font-family: sans-serif; direction: rtl; background: #111; color: #eee; }
+  table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+  th, td { border: 1px solid #444; padding: 8px; text-align: center; }
+  th { background: #222; }
+  .up { color: #0f0; }
+  .down { color: #f33; }
+</style>
+</head>
+<body>
+<h1>لوحة الإشارات لجميع العملات</h1>
+<table id="signals">
+  <thead>
+    <tr>
+      <th>زوج العملة</th>
+      <th>السعر الحالي</th>
+      <th>الإشارة</th>
+      <th>موعد الدخول</th>
+      <th>مدة الصفقة</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+<script>
+const discordWebhook = "https://discord.com/api/webhooks/1410768593423171735/Xkiw351qdaEwO_m8CKiXyjGyju340tdKO7KaEdb4rMgTnA-Ch9Y_-SoQhOxF9OJs6r6u";
+let lastPrices = {};  // لتخزين آخر سعر لكل زوج
+
+async function fetchSymbols(){
+  const res = await axios.get('https://api.binance.com/api/v3/ticker/price');
+  return res.data.filter(s => s.symbol.endsWith('USDT'));
+}
+
+function formatTime(date){
+  return date.toLocaleTimeString('en-GB',{hour12:false});
+}
+
+async function updateSignals(){
+  const symbols = await fetchSymbols();
+  const tbody=document.querySelector('#signals tbody');
+  tbody.innerHTML='';
+  let delaySeconds = 0;
+
+  for(const s of symbols.slice(0,20)){
+    const price=parseFloat(s.price);
+    const prevPrice = lastPrices[s.symbol] || price;
+    const signal = price > prevPrice ? 'UP' : 'DOWN';
+    lastPrices[s.symbol] = price;
+
+    const icon = signal==='UP'? ':chart_with_upwards_trend:':':chart_with_downwards_trend:';
+    const duration = Math.random()>0.5 ? '30 sec' : '1 min';
+    const entryTime = new Date(Date.now() + delaySeconds*1000);
+    const entryStr = formatTime(entryTime);
+
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${s.symbol}</td>
+                  <td>${price.toFixed(4)}</td>
+                  <td class="${signal==='UP'?'up':'down'}">${signal}</td>
+                  <td>${entryStr}</td>
+                  <td>${duration}</td>`;
+    tbody.appendChild(tr);
+
+    sendDiscord(`**${s.symbol}: ${signal} ${icon}**\nEntry: ${entryStr}\nDuration: ${duration}`);
+    delaySeconds += 10; // كل اشارة تتأخر 10 ثواني
+  }
+}
+
+async function sendDiscord(msg){
+  if(!discordWebhook) return;
+  try{
+    await axios.post(discordWebhook,{
+      embeds:[{
+        description: msg,
+        color:  signalColor(msg)
+      }]
+    });
+  }catch(e){console.error('Failed to send',e);}
+}
+
+function signalColor(msg){
+  return msg.includes('UP')? 65280 : 16724787; // اخضر او احمر
+}
+
+setInterval(updateSignals,30000); // يحدث كل 30 ثانية
+updateSignals();
+</script>
+</body>
+</html>
